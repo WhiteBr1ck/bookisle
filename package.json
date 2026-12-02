@@ -1,0 +1,29 @@
+{
+  "name": "bookisle",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "簿屿 BookIsle — 自托管个人/家庭/多人实时协作记账与零误差 AA 分账系统",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@bookisle/core && npm run build --workspace=@bookisle/server && npm run build --workspace=@bookisle/web",
+    "build:core": "npm run build --workspace=@bookisle/core",
+    "build:server": "npm run build --workspace=@bookisle/server",
+    "build:web": "npm run build --workspace=@bookisle/web",
+    "test": "npm test --workspace=@bookisle/core && npm test --workspace=@bookisle/server",
+    "test:core": "npm test --workspace=@bookisle/core",
+    "test:server": "npm test --workspace=@bookisle/server",
+    "dev": "concurrently -k -n server,web -c cyan,green \"npm run dev:server\" \"npm run dev:web\"",
+    "dev:server": "npm run dev --workspace=@bookisle/server",
+    "dev:web": "npm run dev --workspace=@bookisle/web",
+    "start": "npm run start --workspace=@bookisle/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

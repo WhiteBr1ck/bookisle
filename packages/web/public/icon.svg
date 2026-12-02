@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#202020"/>
+  <path d="M96 346C146 318 202 308 256 308C310 308 366 318 416 346V372C368 352 312 344 256 344C200 344 144 352 96 372V346Z" fill="#E8E8E8" fill-opacity="0.28"/>
+  <path d="M118 160C118 144 131 132 147 134C185 139 224 152 248 172V318C218 302 174 294 134 298C125 299 118 292 118 283V160Z" fill="#FCFCFC"/>
+  <path d="M394 160C394 144 381 132 365 134C327 139 288 152 264 172V318C294 302 338 294 378 298C387 299 394 292 394 283V160Z" fill="#E8E8E8"/>
+  <rect x="148" y="180" width="72" height="14" rx="7" fill="#202020"/>
+  <rect x="148" y="212" width="54" height="12" rx="6" fill="#202020" fill-opacity="0.35"/>
+  <rect x="148" y="242" width="66" height="12" rx="6" fill="#202020" fill-opacity="0.35"/>
+  <rect x="292" y="180" width="72" height="14" rx="7" fill="#202020"/>
+  <rect x="292" y="212" width="46" height="12" rx="6" fill="#202020" fill-opacity="0.65"/>
+  <rect x="292" y="242" width="62" height="12" rx="6" fill="#202020" fill-opacity="0.35"/>
+  <path d="M138 394C178 378 218 378 256 390C294 402 334 402 374 386" stroke="#E0E0E0" stroke-width="14" stroke-linecap="round"/>
+</svg>
