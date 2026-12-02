@@ -4,10 +4,12 @@ import {
   Copy,
   GripVertical,
   Link2,
+  Pencil,
   Plus,
   Sparkles,
   Trash2,
   UserPlus,
+  X,
 } from 'lucide-react';
 import {
   DndContext,
@@ -26,9 +28,9 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { api } from '../lib/api';
 import { formatDateTime, getInitials } from '../lib/format';
-import type { AuditLogDTO, Ledger, LedgerInvite, MemberRole } from '../lib/types';
+import type { AuditLogDTO, Ledger, LedgerInvite, LedgerMember, MemberRole } from '../lib/types';
 import { cn } from '../lib/utils';
-import { useT } from '../i18n';
+import { formatTemplate, useT } from '../i18n';
 import { useAuthStore } from '../store/useAuthStore';
 import { useLedgerStore } from '../store/useLedgerStore';
 import { applyCustomOrder, useUiStore, type CollaborationSubPage } from '../store/useUiStore';
@@ -36,6 +38,7 @@ import { Panel, PanelBody, PanelHeader } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
+import { Dialog, DialogContent, DialogHeader } from '../components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -122,6 +125,7 @@ export function CollaborationView() {
   const selectLedger = useLedgerStore((s) => s.selectLedger);
   const loadLedgers = useLedgerStore((s) => s.loadLedgers);
   const refreshLedgerMeta = useLedgerStore((s) => s.refreshLedgerMeta);
+  const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const revision = useLedgerStore((s) => s.revision);
 
   const collabSubPage = useUiStore((s) => s.domainSubPages.collaboration);
@@ -140,6 +144,17 @@ export function CollaborationView() {
   const [auditLogs, setAuditLogs] = React.useState<AuditLogDTO[]>([]);
   const [loadingAudit, setLoadingAudit] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
+
+  // Inline rename offline member state
+  const [editingMemberId, setEditingMemberId] = React.useState<string | null>(null);
+  const [editingName, setEditingName] = React.useState('');
+  const [renamingBusy, setRenamingBusy] = React.useState(false);
+
+  // Remove member frosted confirmation dialog state
+  const [removeTarget, setRemoveTarget] = React.useState<LedgerMember | null>(null);
+  const [removingBusy, setRemovingBusy] = React.useState(false);
+  const [removeError, setRemoveError] = React.useState<string | null>(null);
+  const [removeShakeKey, setRemoveShakeKey] = React.useState(0);
 
   const activeLedger = ledgers.find((l) => l.id === activeLedgerId);
   const myMember = members.find((m) => m.userId && m.userId === user?.id);
@@ -219,9 +234,74 @@ export function CollaborationView() {
     try {
       await api.updateMemberRole(activeLedgerId, memberId, role);
       await refreshLedgerMeta();
+      bumpRevision();
       pushToast(t.common.save, 'jade');
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Failed', 'crimson');
+    }
+  };
+
+  const canManageMember = (m: LedgerMember): boolean =>
+    (isOwner && m.role !== 'owner') ||
+    (myRole === 'admin' && (m.role === 'editor' || m.role === 'viewer'));
+
+  const startRenameMember = (m: LedgerMember) => {
+    setEditingMemberId(m.id);
+    setEditingName(m.displayName);
+  };
+
+  const cancelRenameMember = () => {
+    setEditingMemberId(null);
+    setEditingName('');
+  };
+
+  const submitRenameMember = async (memberId: string) => {
+    if (!activeLedgerId) return;
+    const trimmed = editingName.trim();
+    if (!trimmed) return;
+    setRenamingBusy(true);
+    try {
+      await api.updateMember(activeLedgerId, memberId, { displayName: trimmed });
+      setEditingMemberId(null);
+      setEditingName('');
+      await refreshLedgerMeta();
+      bumpRevision();
+      pushToast(t.ledger.memberRenamed, 'jade');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Failed', 'crimson');
+    } finally {
+      setRenamingBusy(false);
+    }
+  };
+
+  const openRemoveDialog = (m: LedgerMember) => {
+    setRemoveTarget(m);
+    setRemoveError(null);
+  };
+
+  const closeRemoveDialog = () => {
+    if (removingBusy) return;
+    setRemoveTarget(null);
+    setRemoveError(null);
+  };
+
+  const handleConfirmRemoveMember = async () => {
+    if (!activeLedgerId || !removeTarget) return;
+    setRemovingBusy(true);
+    setRemoveError(null);
+    try {
+      await api.deleteMember(activeLedgerId, removeTarget.id);
+      setRemoveTarget(null);
+      await refreshLedgerMeta();
+      bumpRevision();
+      pushToast(t.ledger.memberRemoved, 'jade');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed';
+      setRemoveError(msg);
+      setRemoveShakeKey((k) => k + 1);
+      pushToast(msg, 'crimson');
+    } finally {
+      setRemovingBusy(false);
     }
   };
 
@@ -367,44 +447,129 @@ export function CollaborationView() {
             </PanelHeader>
 
             <div className="divide-y divide-gray-6">
-              {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between gap-2 px-4 py-2.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="t-avatar-item flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-gray-6 bg-well text-xs font-medium text-gray-12">
-                      {getInitials(m.displayName)}
-                    </span>
-                    <span className="truncate text-base font-medium text-gray-12">
-                      {m.displayName}
-                    </span>
-                    <Badge variant={m.isVirtual ? 'neutral' : 'strong'}>
-                      {m.isVirtual ? t.ledger.virtualMember : t.ledger.linkedMember}
-                    </Badge>
-                  </div>
+              {members.map((m) => {
+                const manageable = canManageMember(m);
+                const isEditing = editingMemberId === m.id;
+                const assignableRoles = ROLES.filter(
+                  (r) => r !== 'owner' && (isOwner || r !== 'admin'),
+                );
+                return (
+                  <div
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
+                    data-testid={`member-row-${m.id}`}
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="t-avatar-item flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-gray-6 bg-well text-xs font-medium text-gray-12">
+                        {getInitials(isEditing ? editingName || m.displayName : m.displayName)}
+                      </span>
 
-                  {canAdmin && m.role !== 'owner' ? (
-                    <Select
-                      value={m.role}
-                      onValueChange={(r) => void handleRoleChange(m.id, r as MemberRole)}
-                    >
-                      <SelectTrigger className="h-7 w-[96px] text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLES.filter((r) => r !== 'owner').map((r) => (
-                          <SelectItem key={r} value={r}>
-                            {t.ledger.roles[r]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <Badge variant="strong">{t.ledger.roles[m.role] ?? m.role}</Badge>
-                  )}
-                </div>
-              ))}
+                      {isEditing ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void submitRenameMember(m.id);
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-1"
+                        >
+                          <Input
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                cancelRenameMember();
+                              }
+                            }}
+                            className="h-7 min-w-0 max-w-[180px] flex-1 text-xs"
+                            autoFocus
+                            disabled={renamingBusy}
+                            data-testid={`rename-member-input-${m.id}`}
+                          />
+                          <Button
+                            variant="primary"
+                            size="iconSm"
+                            type="submit"
+                            disabled={renamingBusy || !editingName.trim()}
+                            aria-label={t.common.save}
+                            data-testid={`rename-member-confirm-${m.id}`}
+                          >
+                            <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="iconSm"
+                            type="button"
+                            onClick={cancelRenameMember}
+                            disabled={renamingBusy}
+                            aria-label={t.common.cancel}
+                            data-testid={`rename-member-cancel-${m.id}`}
+                          >
+                            <X className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          </Button>
+                        </form>
+                      ) : (
+                        <>
+                          <span className="truncate text-base font-medium text-gray-12">
+                            {m.displayName}
+                          </span>
+                          <Badge variant={m.isVirtual ? 'neutral' : 'strong'} className="shrink-0">
+                            {m.isVirtual ? t.ledger.virtualMember : t.ledger.linkedMember}
+                          </Badge>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                      {manageable ? (
+                        <>
+                          {m.isVirtual && !isEditing && (
+                            <Button
+                              variant="ghost"
+                              size="iconSm"
+                              onClick={() => startRenameMember(m)}
+                              title={t.ledger.renameMember}
+                              aria-label={t.ledger.renameMember}
+                              className="text-gray-10 hover:text-gray-12"
+                              data-testid={`rename-member-${m.id}`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            </Button>
+                          )}
+                          <Select
+                            value={m.role}
+                            onValueChange={(r) => void handleRoleChange(m.id, r as MemberRole)}
+                          >
+                            <SelectTrigger className="h-7 w-[84px] text-xs sm:w-[96px]">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {assignableRoles.map((r) => (
+                                <SelectItem key={r} value={r}>
+                                  {t.ledger.roles[r]}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            variant="ghost"
+                            size="iconSm"
+                            onClick={() => openRemoveDialog(m)}
+                            title={t.ledger.removeMember}
+                            aria-label={t.ledger.removeMember}
+                            className="text-gray-10 hover:text-crimson-11"
+                            data-testid={`remove-member-${m.id}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </Button>
+                        </>
+                      ) : (
+                        <Badge variant="strong">{t.ledger.roles[m.role] ?? m.role}</Badge>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {canAdmin && (
@@ -641,6 +806,49 @@ export function CollaborationView() {
             )}
           </Panel>
         ))}
+
+      {/* Frosted Confirmation Dialog for Removing Member */}
+      <Dialog open={Boolean(removeTarget)} onOpenChange={(o) => !o && closeRemoveDialog()}>
+        <DialogContent size="sm" data-testid="remove-member-dialog">
+          <DialogHeader title={t.ledger.confirmRemoveMemberTitle} onClose={closeRemoveDialog} />
+          <div className="space-y-4 p-4">
+            <p className="text-base text-gray-12">
+              {removeTarget
+                ? formatTemplate(t.ledger.confirmRemoveMemberBody, {
+                    name: removeTarget.displayName,
+                  })
+                : ''}
+            </p>
+
+            {removeError && (
+              <div
+                key={removeShakeKey}
+                className="t-shake rounded-[6px] border border-gray-7 bg-well px-2.5 py-2 text-xs text-crimson-11"
+                data-testid="remove-member-error"
+              >
+                {removeError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 border-t border-gray-6 pt-3">
+              <Button variant="secondary" onClick={closeRemoveDialog} disabled={removingBusy}>
+                {t.common.cancel}
+              </Button>
+              <Button
+                variant="destructiveSoft"
+                onClick={() => void handleConfirmRemoveMember()}
+                disabled={removingBusy}
+                data-testid="confirm-remove-member-btn"
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <TextSwap textKey={removingBusy ? 'removing' : 'remove'}>
+                  {removingBusy ? t.common.loading : t.ledger.removeMember}
+                </TextSwap>
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

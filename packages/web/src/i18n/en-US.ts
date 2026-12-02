@@ -132,6 +132,12 @@ export const enUS = {
     confirmDeleteLedger: 'Delete this ledger and all records',
     sidebarSettledProgress: 'Settled',
     manageMembers: 'Manage',
+    removeMember: 'Remove member',
+    renameMember: 'Rename',
+    confirmRemoveMemberTitle: 'Remove member',
+    confirmRemoveMemberBody: 'Remove "{name}" from this ledger?',
+    memberRemoved: 'Member removed',
+    memberRenamed: 'Member renamed',
   },
   tx: {
     newRecord: 'New entry',

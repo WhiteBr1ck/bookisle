@@ -263,19 +263,31 @@ export const api = {
     return res.member;
   },
 
-  async updateMemberRole(
+  async updateMember(
     ledgerId: string,
     memberId: string,
-    role: MemberRole,
+    payload: { displayName?: string; role?: MemberRole },
   ): Promise<LedgerMember> {
     const res = await request<{ member: LedgerMember }>(
       `/api/ledgers/${ledgerId}/members/${memberId}`,
       {
         method: 'PATCH',
-        body: JSON.stringify({ role }),
+        body: JSON.stringify(payload),
       },
     );
     return res.member;
+  },
+
+  async updateMemberRole(
+    ledgerId: string,
+    memberId: string,
+    role: MemberRole,
+  ): Promise<LedgerMember> {
+    return this.updateMember(ledgerId, memberId, { role });
+  },
+
+  async deleteMember(ledgerId: string, memberId: string): Promise<void> {
+    await request(`/api/ledgers/${ledgerId}/members/${memberId}`, { method: 'DELETE' });
   },
 
   async createInvite(

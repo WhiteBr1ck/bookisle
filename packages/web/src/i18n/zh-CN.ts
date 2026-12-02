@@ -132,6 +132,12 @@ export const zhCN = {
     confirmDeleteLedger: '确认删除该账本及全部账目',
     sidebarSettledProgress: '结清进度',
     manageMembers: '管理成员',
+    removeMember: '移除成员',
+    renameMember: '修改名称',
+    confirmRemoveMemberTitle: '移除成员',
+    confirmRemoveMemberBody: '确认从当前账本移除「{name}」？',
+    memberRemoved: '已移除成员',
+    memberRenamed: '已更新成员名称',
   },
   tx: {
     newRecord: '记一笔',
