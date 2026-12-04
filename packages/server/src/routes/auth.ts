@@ -12,6 +12,7 @@ import {
 import { createLedgerWithDefaults, getLedgerMemberById } from '../services/ledgerService.js';
 import type { SSEHub } from '../services/sseHub.js';
 import {
+  generateApiKey,
   generateSessionToken,
   hashPassword,
   hashSessionToken,
@@ -56,6 +57,20 @@ const updatePasswordSchema = z.object({
   currentPassword: z.string().min(1, '请输入当前密码'),
   newPassword: z.string().min(6, '新密码至少 6 位').max(128, '新密码长度不能超过 128 位'),
 });
+
+const createApiKeySchema = z.object({
+  name: z.string().trim().max(64, '密钥名称最多 64 个字符').optional(),
+});
+
+interface ApiKeyRow {
+  id: string;
+  user_id: string;
+  name: string;
+  key_prefix: string;
+  last_used_at: string | null;
+  revoked: number;
+  created_at: string;
+}
 
 interface UserRow {
   id: string;
@@ -347,5 +362,77 @@ export function registerAuthRoutes(
     });
 
     return { ok: true };
+  });
+
+  // === Personal Revocable API Keys ===
+  app.get('/api/auth/api-keys', { preHandler: [guards.requireAuth] }, async (req) => {
+    const rows = db
+      .prepare(
+        `SELECT id, user_id, name, key_prefix, last_used_at, revoked, created_at
+         FROM user_api_keys
+         WHERE user_id = ? AND revoked = 0
+         ORDER BY created_at DESC, rowid DESC`
+      )
+      .all(req.authUser!.id) as unknown as ApiKeyRow[];
+
+    return {
+      apiKeys: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        keyPrefix: r.key_prefix,
+        lastUsedAt: r.last_used_at,
+        createdAt: r.created_at,
+      })),
+    };
+  });
+
+  app.post('/api/auth/api-keys', { preHandler: [guards.requireAuth] }, async (req, reply) => {
+    const parsed = createApiKeySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      throw badRequest(parsed.error.issues[0]?.message ?? '密钥参数有误', 'VALIDATION_ERROR');
+    }
+
+    const name = parsed.data.name?.trim() || 'AI 助手';
+    const keyId = newId();
+    const { secret, keyPrefix, keyHash } = generateApiKey();
+    const ts = nowIso();
+
+    withTransaction(db, () => {
+      db.prepare(
+        `INSERT INTO user_api_keys (id, user_id, name, key_prefix, key_hash, last_used_at, revoked, created_at)
+         VALUES (?, ?, ?, ?, ?, NULL, 0, ?)`
+      ).run(keyId, req.authUser!.id, name, keyPrefix, keyHash, ts);
+    });
+
+    return reply.status(201).send({
+      apiKey: {
+        id: keyId,
+        name,
+        keyPrefix,
+        lastUsedAt: null,
+        createdAt: ts,
+      },
+      secret,
+    });
+  });
+
+  app.delete('/api/auth/api-keys/:keyId', { preHandler: [guards.requireAuth] }, async (req) => {
+    const { keyId } = req.params as { keyId: string };
+    const existing = db
+      .prepare('SELECT id FROM user_api_keys WHERE id = ? AND user_id = ? AND revoked = 0')
+      .get(keyId, req.authUser!.id) as { id: string } | undefined;
+
+    if (!existing) {
+      throw notFound('API 密钥不存在或已吊销');
+    }
+
+    withTransaction(db, () => {
+      db.prepare('UPDATE user_api_keys SET revoked = 1 WHERE id = ? AND user_id = ?').run(
+        keyId,
+        req.authUser!.id
+      );
+    });
+
+    return { ok: true, id: keyId };
   });
 }

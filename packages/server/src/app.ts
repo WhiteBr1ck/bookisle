@@ -12,6 +12,7 @@ import { openDatabase } from './db/database.js';
 import { HttpError } from './errors.js';
 import { createAuthGuards } from './middleware/auth.js';
 import { registerAARoutes } from './routes/aa.js';
+import { registerAiRoutes } from './routes/ai.js';
 import { ALLOWED_ATTACHMENT_MIMES, registerAttachmentRoutes } from './routes/attachments.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerExportRoutes } from './routes/export.js';
@@ -137,6 +138,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<BookIsl
   // Register API routes
   registerHealthRoutes(app);
   registerAuthRoutes(app, db, config, sseHub, guards);
+  registerAiRoutes(app, db, sseHub, guards);
   registerLedgerRoutes(app, db, config, sseHub, guards);
   registerMetadataRoutes(app, db, sseHub, guards);
   registerTransactionRoutes(app, db, sseHub, guards);

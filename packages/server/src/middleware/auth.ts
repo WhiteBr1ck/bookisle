@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { ServerConfig } from '../config.js';
 import { forbidden, notFound, unauthorized } from '../errors.js';
-import { hashSessionToken } from '../utils/crypto.js';
+import { hashApiKey, hashSessionToken, verifyPassword } from '../utils/crypto.js';
 import { nowIso } from '../utils/dates.js';
 
 export const SESSION_COOKIE_NAME = 'bookisle_session';
@@ -72,6 +72,28 @@ interface SessionLookupRow {
   user_created_at: string;
 }
 
+interface ApiKeyLookupRow {
+  key_id: string;
+  user_id: string;
+  username: string;
+  email: string | null;
+  display_name: string;
+  avatar_color: string;
+  is_admin: number;
+  user_created_at: string;
+}
+
+interface BasicUserRow {
+  id: string;
+  username: string;
+  email: string | null;
+  display_name: string;
+  password_hash: string;
+  avatar_color: string;
+  is_admin: number;
+  created_at: string;
+}
+
 interface LedgerRow {
   id: string;
   name: string;
@@ -97,8 +119,8 @@ interface MemberRow {
 
 export function extractAuthToken(req: FastifyRequest): string | null {
   const authHeader = req.headers.authorization;
-  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice(7).trim();
+  if (typeof authHeader === 'string' && /^Bearer\s+/i.test(authHeader)) {
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
     if (token) return token;
   }
 
@@ -115,15 +137,125 @@ export function extractAuthToken(req: FastifyRequest): string | null {
   return null;
 }
 
+function resolveApiKey(db: DatabaseSync, rawKey: string): AuthUser | null {
+  const keyHash = hashApiKey(rawKey);
+  const row = db
+    .prepare(
+      `SELECT k.id AS key_id,
+              u.id AS user_id, u.username, u.email, u.display_name, u.avatar_color, u.is_admin, u.created_at AS user_created_at
+       FROM user_api_keys k
+       INNER JOIN users u ON u.id = k.user_id
+       WHERE k.key_hash = ? AND k.revoked = 0`
+    )
+    .get(keyHash) as unknown as ApiKeyLookupRow | undefined;
+
+  if (!row) return null;
+
+  try {
+    db.prepare('UPDATE user_api_keys SET last_used_at = ? WHERE id = ?').run(nowIso(), row.key_id);
+  } catch {
+    // Non-fatal metadata update
+  }
+
+  return {
+    id: row.user_id,
+    username: row.username,
+    email: row.email,
+    displayName: row.display_name,
+    avatarColor: row.avatar_color,
+    isAdmin: Boolean(row.is_admin),
+    createdAt: row.user_created_at,
+  };
+}
+
+function resolveBasicAuth(db: DatabaseSync, encoded: string): AuthUser | null {
+  if (!encoded) return null;
+  let decoded: string;
+  try {
+    decoded = Buffer.from(encoded, 'base64').toString('utf8');
+  } catch {
+    return null;
+  }
+
+  const colonIdx = decoded.indexOf(':');
+  if (colonIdx <= 0) return null;
+
+  const rawIdentifier = decoded.slice(0, colonIdx).trim().toLowerCase();
+  const password = decoded.slice(colonIdx + 1);
+  if (!rawIdentifier || !password) return null;
+
+  const row = db
+    .prepare(
+      `SELECT id, username, email, display_name, password_hash, avatar_color, is_admin, created_at
+       FROM users
+       WHERE username = ? OR email = ?`
+    )
+    .get(rawIdentifier, rawIdentifier) as unknown as BasicUserRow | undefined;
+
+  if (!row || !verifyPassword(password, row.password_hash)) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    username: row.username,
+    email: row.email,
+    displayName: row.display_name,
+    avatarColor: row.avatar_color,
+    isAdmin: Boolean(row.is_admin),
+    createdAt: row.created_at,
+  };
+}
+
 export function createAuthGuards(db: DatabaseSync, config: ServerConfig) {
   function resolveAuth(req: FastifyRequest): void {
     req.authUser = null;
     req.authSessionId = null;
     req.ledgerContext = null;
 
+    // 1. Dedicated X-API-Key header
+    const xApiKeyHeader = req.headers['x-api-key'];
+    const rawXApiKey = Array.isArray(xApiKeyHeader) ? xApiKeyHeader[0] : xApiKeyHeader;
+    if (typeof rawXApiKey === 'string' && rawXApiKey.trim()) {
+      req.authUser = resolveApiKey(db, rawXApiKey.trim());
+      return;
+    }
+
+    // 2. Authorization header (Basic or Bearer)
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string' && authHeader.trim()) {
+      if (/^Basic\s+/i.test(authHeader)) {
+        const encoded = authHeader.replace(/^Basic\s+/i, '').trim();
+        req.authUser = resolveBasicAuth(db, encoded);
+        return;
+      }
+
+      if (/^Bearer\s+/i.test(authHeader)) {
+        const bearerToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+        if (bearerToken.startsWith('bk_')) {
+          req.authUser = resolveApiKey(db, bearerToken);
+          return;
+        }
+        if (bearerToken) {
+          resolveSessionToken(req, bearerToken);
+          return;
+        }
+      }
+    }
+
+    // 3. Session cookie or query ?token= (for SSE / API key fallback)
     const rawToken = extractAuthToken(req);
     if (!rawToken) return;
 
+    if (rawToken.startsWith('bk_')) {
+      req.authUser = resolveApiKey(db, rawToken);
+      return;
+    }
+
+    resolveSessionToken(req, rawToken);
+  }
+
+  function resolveSessionToken(req: FastifyRequest, rawToken: string): void {
     const tokenHash = hashSessionToken(rawToken, config.sessionSecret);
     const row = db
       .prepare(

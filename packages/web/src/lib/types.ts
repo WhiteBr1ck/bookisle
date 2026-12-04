@@ -148,3 +148,11 @@ export interface CalendarYearResponseDTO {
   totalCount: number;
   months: CalendarYearMonthDTO[];
 }
+
+export interface ApiKeyDTO {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}

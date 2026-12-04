@@ -8,6 +8,8 @@ import {
   LayoutDashboard,
   ListOrdered,
   LogOut,
+  Maximize2,
+  Minimize2,
   Plus,
   Scale,
   Search,
@@ -46,11 +48,13 @@ import {
   useUiStore,
   type AnySubPage,
   type PrimaryDomain,
+  type SimpleTab,
 } from '../store/useUiStore';
 import { BrandLogo } from './BrandLogo';
 import { DuotoneIcon, KubaiIcon, type DuotoneIconName, type KubaiIconName } from './icons/KubaiIcons';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { SegmentedControl } from './ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import {
   DropdownMenu,
@@ -364,6 +368,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const members = useLedgerStore((s) => s.members);
   const revision = useLedgerStore((s) => s.revision);
 
+  const interfaceMode = useUiStore((s) => s.interfaceMode);
+  const setInterfaceMode = useUiStore((s) => s.setInterfaceMode);
+  const simpleTab = useUiStore((s) => s.simpleTab);
+  const setSimpleTab = useUiStore((s) => s.setSimpleTab);
   const activeDomain = useUiStore((s) => s.activeDomain);
   const domainSubPages = useUiStore((s) => s.domainSubPages);
   const setActiveDomain = useUiStore((s) => s.setActiveDomain);
@@ -493,6 +501,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           { id: 'templates', label: t.nav.subPages.templates, duotone: 'templates' },
           { id: 'export', label: t.nav.subPages.export, duotone: 'export' },
           { id: 'preferences', label: t.nav.subPages.preferences, duotone: 'preferences' },
+          { id: 'ai', label: t.nav.subPages.ai, duotone: 'ai' },
           { id: 'guide', label: t.nav.subPages.guide, duotone: 'guide' },
         ];
     }
@@ -553,6 +562,260 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </PanelReveal>
     );
   };
+
+  const renderUserDropdown = (opts: {
+    side: 'right' | 'bottom';
+    align: 'end' | 'start';
+    sizeClass: string;
+    triggerTestId: string;
+    profileTestId: string;
+    logoutTestId: string;
+  }) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            't-btn flex items-center justify-center rounded-full border border-gray-6 bg-gray-12 text-xs font-semibold text-gray-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gray-8',
+            opts.sizeClass,
+          )}
+          aria-label={user?.displayName || user?.username}
+          data-testid={opts.triggerTestId}
+        >
+          {getInitials(user?.displayName || user?.username || 'U')}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side={opts.side}
+        align={opts.align}
+        sideOffset={8}
+        className="min-w-[180px]"
+      >
+        <DropdownMenuLabel className="space-y-0.5 py-1.5">
+          <div className="truncate text-base font-medium text-gray-12">
+            {user?.displayName || user?.username}
+          </div>
+          {user?.username && (
+            <div className="truncate font-mono text-xs font-normal text-gray-10">
+              @{user.username}
+            </div>
+          )}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => setProfileModalOpen(true)}
+          data-testid={opts.profileTestId}
+        >
+          <UserIcon className="h-3.5 w-3.5 text-gray-11" strokeWidth={1.5} />
+          <span>{t.profile.title}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={handleLogout} data-testid={opts.logoutTestId}>
+          <LogOut className="h-3.5 w-3.5 text-gray-11" strokeWidth={1.5} />
+          <span>{t.auth.logout}</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  // =========================================================================
+  // SIMPLE MODE SHELL (Ultra-calm, airy, 3-tab desktop top bar & mobile tabs)
+  // =========================================================================
+  if (interfaceMode === 'simple') {
+    const simpleOptions: Array<{ value: SimpleTab; label: string }> = [
+      { value: 'transactions', label: t.nav.transactions },
+      { value: 'aa', label: t.nav.aa },
+      { value: 'settings', label: t.nav.settings },
+    ];
+
+    if (isDesktop) {
+      return (
+        <TooltipProvider delayDuration={180}>
+          <div
+            className="flex h-dvh w-screen flex-col overflow-hidden bg-canvas"
+            data-testid="simple-mode-shell"
+          >
+            {/* Single Airy Top Navigation Bar */}
+            <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-gray-6 bg-card px-5">
+              {/* Left: Brand + Compact Ledger Switcher */}
+              <div className="flex min-w-0 items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSimpleTab('transactions')}
+                  className="t-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gray-8"
+                  aria-label={t.brand.full}
+                >
+                  <BrandLogo className="h-6 w-6" />
+                </button>
+                <LedgerSwitcher compact />
+              </div>
+
+              {/* Center: Clean 3-tab concentric segmented nav */}
+              <SegmentedControl
+                value={simpleTab}
+                onChange={setSimpleTab}
+                layoutId="simple-desktop-nav"
+                options={simpleOptions}
+              />
+
+              {/* Right: Full mode toggle + Theme + Avatar + Primary New Entry */}
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setInterfaceMode('full')}
+                  data-testid="switch-full-mode-btn"
+                >
+                  <Maximize2 className="h-3.5 w-3.5 text-gray-11" strokeWidth={1.5} />
+                  <span>{t.interfaceMode.full}</span>
+                </Button>
+                <ThemeMenu side="bottom" align="end" size="icon" testId="simple-theme-toggle" />
+                {renderUserDropdown({
+                  side: 'bottom',
+                  align: 'end',
+                  sizeClass: 'h-8 w-8',
+                  triggerTestId: 'user-menu-trigger',
+                  profileTestId: 'open-profile-btn',
+                  logoutTestId: 'logout-btn',
+                })}
+                {canWrite && (
+                  <Button
+                    variant="primary"
+                    size="md"
+                    onClick={() => openTxEditor()}
+                    data-testid="quick-add-tx-btn"
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>{t.tx.newRecord}</span>
+                  </Button>
+                )}
+              </div>
+            </header>
+
+            {/* Centered Airy Workspace + Optional Contextual Right Inspector */}
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <PanelGroup direction="horizontal" autoSaveId="bookisle-simple-workspace-split">
+                <Panel id="simple-main" order={1} minSize={50} className="flex h-full min-w-0 flex-col">
+                  <main className="flex-1 overflow-y-auto px-6 py-5">
+                    <div className="mx-auto w-full max-w-[960px]">{children}</div>
+                  </main>
+                </Panel>
+
+                {rightPane && (
+                  <>
+                    <PanelResizeHandle className="w-[0.5px] bg-gray-6 transition-colors hover:w-[2px] hover:bg-gray-8" />
+                    <Panel
+                      id="simple-inspector"
+                      order={2}
+                      defaultSize={34}
+                      minSize={26}
+                      maxSize={48}
+                      className="flex h-full min-w-0 flex-col bg-card"
+                    >
+                      {renderRightPaneContent()}
+                    </Panel>
+                  </>
+                )}
+              </PanelGroup>
+            </div>
+          </div>
+        </TooltipProvider>
+      );
+    }
+
+    // Simple Mode Mobile PWA (< md)
+    const simpleMobileNav: Array<{
+      id: SimpleTab;
+      label: string;
+      kubai: KubaiIconName;
+      lucide: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    }> = [
+      { id: 'transactions', label: t.nav.transactions, kubai: 'transactions', lucide: ListOrdered },
+      { id: 'aa', label: t.nav.aa, kubai: 'aa', lucide: Scale },
+      { id: 'settings', label: t.nav.settings, kubai: 'settings', lucide: Settings },
+    ];
+
+    return (
+      <div className="flex min-h-dvh flex-col bg-canvas" data-testid="simple-mode-mobile-shell">
+        <header className="sticky top-0 z-30 border-b border-gray-6 bg-card">
+          <div className="flex h-12 items-center justify-between gap-2 px-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <BrandLogo className="h-6 w-6" />
+              <LedgerSwitcher compact />
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setInterfaceMode('full')}
+                data-testid="mobile-switch-full-btn"
+              >
+                <Maximize2 className="h-3 w-3 text-gray-11" strokeWidth={1.5} />
+                <span>{t.interfaceMode.fullShort}</span>
+              </Button>
+              {renderUserDropdown({
+                side: 'bottom',
+                align: 'end',
+                sizeClass: 'h-7 w-7',
+                triggerTestId: 'mobile-user-menu-trigger',
+                profileTestId: 'mobile-open-profile-btn',
+                logoutTestId: 'mobile-logout-btn',
+              })}
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 px-3 py-3.5 pb-24">{children}</main>
+
+        {canWrite && (
+          <button
+            type="button"
+            onClick={() => openTxEditor()}
+            className="t-btn fixed bottom-16 right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-gray-12 bg-gray-12 text-gray-1 shadow-floating"
+            aria-label={t.tx.newRecord}
+            data-testid="mobile-fab-add"
+          >
+            <Plus className="h-5 w-5" strokeWidth={1.8} />
+          </button>
+        )}
+
+        <nav
+          className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-gray-6 bg-card px-2 pt-1"
+          aria-label="Simple mobile navigation"
+          data-testid="simple-mobile-bottom-nav"
+        >
+          {simpleMobileNav.map((item) => {
+            const LucideIcon = item.lucide;
+            const active = simpleTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSimpleTab(item.id)}
+                className={cn(
+                  'flex flex-col items-center justify-center gap-0.5 rounded-[6px] py-1 text-xs font-medium',
+                  active ? 'font-semibold text-gray-12' : 'text-gray-11',
+                )}
+                data-testid={`simple-mobile-nav-${item.id}`}
+              >
+                {active ? (
+                  <KubaiIcon name={item.kubai} size={18} />
+                ) : (
+                  <LucideIcon className="h-4 w-4" strokeWidth={1.5} />
+                )}
+                <span className="max-w-full truncate px-0.5">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <Dialog open={Boolean(rightPane)} onOpenChange={(o) => !o && closeRightPane()}>
+          <DialogContent size="lg" className="h-[88dvh] p-0">
+            {renderRightPaneContent()}
+          </DialogContent>
+        </Dialog>
+      </div>
+    );
+  }
 
   if (isDesktop) {
     return (
@@ -785,8 +1048,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               </form>
 
-              {/* Right Actions: Export Excel + New Entry (ZERO sync indicator) */}
+              {/* Right Actions: Simple Mode Toggle + Export Excel + New Entry (ZERO sync indicator) */}
               <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="md"
+                  onClick={() => setInterfaceMode('simple')}
+                  data-testid="switch-simple-mode-btn"
+                >
+                  <Minimize2 className="h-3.5 w-3.5 text-gray-11" strokeWidth={1.5} />
+                  <span>{t.interfaceMode.simple}</span>
+                </Button>
                 <Button
                   variant="secondary"
                   size="md"
@@ -909,6 +1181,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <LedgerSwitcher compact />
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => setInterfaceMode('simple')}
+              aria-label={t.interfaceMode.simple}
+              title={t.interfaceMode.simple}
+              data-testid="mobile-switch-simple-btn"
+            >
+              <Minimize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Button>
             <Button
               variant="ghost"
               size="iconSm"

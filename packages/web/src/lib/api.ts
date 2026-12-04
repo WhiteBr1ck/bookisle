@@ -2,6 +2,7 @@ import type {
   AASummaryDTO,
   Account,
   AccountType,
+  ApiKeyDTO,
   AttachmentDTO,
   AuditLogDTO,
   AuthUser,
@@ -221,6 +222,25 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  // Personal API Keys
+  async listApiKeys(): Promise<ApiKeyDTO[]> {
+    const res = await request<{ apiKeys: ApiKeyDTO[] }>('/api/auth/api-keys');
+    return res.apiKeys ?? [];
+  },
+
+  async createApiKey(payload?: {
+    name?: string;
+  }): Promise<{ apiKey: ApiKeyDTO; secret: string }> {
+    return request<{ apiKey: ApiKeyDTO; secret: string }>('/api/auth/api-keys', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  async revokeApiKey(keyId: string): Promise<void> {
+    await request(`/api/auth/api-keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' });
   },
 
   // Ledgers

@@ -50,6 +50,17 @@ export function hashSessionToken(token: string, secret: string): string {
   return crypto.createHmac('sha256', secret).update(token).digest('hex');
 }
 
+export function generateApiKey(): { secret: string; keyPrefix: string; keyHash: string } {
+  const secret = `bk_${crypto.randomBytes(24).toString('hex')}`;
+  const keyPrefix = `${secret.slice(0, 12)}...`;
+  const keyHash = hashApiKey(secret);
+  return { secret, keyPrefix, keyHash };
+}
+
+export function hashApiKey(secret: string): string {
+  return crypto.createHash('sha256').update(secret).digest('hex');
+}
+
 export function generateInviteCode(length = 8): string {
   const bytes = crypto.randomBytes(length);
   let out = '';

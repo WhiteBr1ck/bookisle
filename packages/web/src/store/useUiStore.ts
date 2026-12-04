@@ -32,8 +32,11 @@ export type SettingsSubPage =
   | 'templates'
   | 'export'
   | 'preferences'
+  | 'ai'
   | 'guide';
 
+export type InterfaceMode = 'full' | 'simple';
+export type SimpleTab = 'transactions' | 'aa' | 'settings';
 export type DashboardPeriodMode = 'month' | 'year' | 'all';
 export type CalendarViewMode = 'month' | 'year';
 
@@ -80,10 +83,21 @@ export interface ToastItem {
 const THEME_KEY = 'bookisle_theme';
 const LOCALE_KEY = 'bookisle_locale';
 const AUTO_AA_KEY = 'bookisle_auto_expand_aa';
+const INTERFACE_MODE_KEY = 'bookisle_interface_mode';
 const LEDGER_ORDER_KEY = 'bookisle_ledger_order';
 const CATEGORY_ORDER_KEY = 'bookisle_category_order';
 const TEMPLATE_ORDER_KEY = 'bookisle_template_order';
 const PERIOD_STORAGE_KEY = 'bookisle_period_state';
+
+function readInitialInterfaceMode(): InterfaceMode {
+  try {
+    const saved = localStorage.getItem(INTERFACE_MODE_KEY);
+    if (saved === 'simple' || saved === 'full') return saved;
+  } catch {
+    // ignore
+  }
+  return 'full';
+}
 
 interface PersistedPeriodState {
   dashboardPeriodMode: DashboardPeriodMode;
@@ -221,6 +235,8 @@ export function applyLocaleToDom(locale: Locale) {
 }
 
 interface UiState {
+  interfaceMode: InterfaceMode;
+  simpleTab: SimpleTab;
   activeDomain: PrimaryDomain;
   domainSubPages: DomainSubPageMap;
   dashboardPeriodMode: DashboardPeriodMode;
@@ -245,6 +261,9 @@ interface UiState {
   selectedTxIds: string[];
   toasts: ToastItem[];
 
+  setInterfaceMode: (mode: InterfaceMode) => void;
+  toggleInterfaceMode: () => void;
+  setSimpleTab: (tab: SimpleTab) => void;
   setActiveDomain: (domain: PrimaryDomain) => void;
   navigate: <D extends PrimaryDomain>(domain: D, subPage: DomainSubPageMap[D]) => void;
   setDashboardPeriodMode: (mode: DashboardPeriodMode) => void;
@@ -282,11 +301,14 @@ interface UiState {
 const initialTheme = readInitialTheme();
 const initialLocale = readInitialLocale();
 const initialAutoAA = readInitialAutoAA();
+const initialInterfaceMode = readInitialInterfaceMode();
 const initialPeriod = readInitialPeriodState();
 applyThemeToDom(initialTheme);
 applyLocaleToDom(initialLocale);
 
 export const useUiStore = create<UiState>((set, get) => ({
+  interfaceMode: initialInterfaceMode,
+  simpleTab: 'transactions',
   activeDomain: 'ledger',
   domainSubPages: {
     ledger: 'overview',
@@ -315,6 +337,22 @@ export const useUiStore = create<UiState>((set, get) => ({
   batchMode: false,
   selectedTxIds: [],
   toasts: [],
+
+  setInterfaceMode: (interfaceMode) => {
+    try {
+      localStorage.setItem(INTERFACE_MODE_KEY, interfaceMode);
+    } catch {
+      // ignore
+    }
+    set({ interfaceMode, batchMode: false, selectedTxIds: [] });
+  },
+
+  toggleInterfaceMode: () => {
+    const next: InterfaceMode = get().interfaceMode === 'full' ? 'simple' : 'full';
+    get().setInterfaceMode(next);
+  },
+
+  setSimpleTab: (simpleTab) => set({ simpleTab, batchMode: false, selectedTxIds: [] }),
 
   setActiveDomain: (activeDomain) => set({ activeDomain, batchMode: false, selectedTxIds: [] }),
 

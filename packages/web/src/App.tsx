@@ -18,6 +18,9 @@ import { CalendarView } from './views/CalendarView';
 import { AACenterView } from './views/AACenterView';
 import { CollaborationView } from './views/CollaborationView';
 import { SettingsView } from './views/SettingsView';
+import { SimpleStreamView } from './views/SimpleStreamView';
+import { SimpleAAView } from './views/SimpleAAView';
+import { SimpleSettingsView } from './views/SimpleSettingsView';
 
 export function App() {
   const user = useAuthStore((s) => s.user);
@@ -27,6 +30,8 @@ export function App() {
   const loadingLedger = useLedgerStore((s) => s.loadingLedger);
   const ledgers = useLedgerStore((s) => s.ledgers);
   const disconnectSSE = useLedgerStore((s) => s.disconnectSSE);
+  const interfaceMode = useUiStore((s) => s.interfaceMode);
+  const simpleTab = useUiStore((s) => s.simpleTab);
   const activeDomain = useUiStore((s) => s.activeDomain);
   const ledgerSubPage = useUiStore((s) => s.domainSubPages.ledger);
 
@@ -46,6 +51,18 @@ export function App() {
   }, [user, loadLedgers, disconnectSSE]);
 
   const renderView = () => {
+    if (interfaceMode === 'simple') {
+      switch (simpleTab) {
+        case 'aa':
+          return <SimpleAAView />;
+        case 'settings':
+          return <SimpleSettingsView />;
+        case 'transactions':
+        default:
+          return <SimpleStreamView />;
+      }
+    }
+
     switch (activeDomain) {
       case 'ledger':
         if (ledgerSubPage === 'overview') return <DashboardView />;

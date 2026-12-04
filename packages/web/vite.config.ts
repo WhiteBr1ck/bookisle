@@ -11,6 +11,10 @@ export default defineConfig({
         target: 'http://localhost:3480',
         changeOrigin: true,
       },
+      '/llms.txt': {
+        target: 'http://localhost:3480',
+        changeOrigin: true,
+      },
     },
   },
   build: {

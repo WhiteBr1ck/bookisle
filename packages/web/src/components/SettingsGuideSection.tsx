@@ -75,6 +75,15 @@ export function SettingsGuideSection() {
               <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>{t.guide.actionGoPrefs}</span>
             </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate('settings', 'ai')}
+              data-testid="guide-action-ai"
+            >
+              <DuotoneIcon name="ai" size={14} />
+              <span>{t.ai.title}</span>
+            </Button>
           </div>
         </PanelBody>
       </Panel>

@@ -100,6 +100,8 @@ export function TransactionEditorPane({
   const pushToast = useUiStore((s) => s.pushToast);
   const openReceiptModal = useUiStore((s) => s.openReceiptModal);
   const autoExpandAAInMultiMember = useUiStore((s) => s.autoExpandAAInMultiMember);
+  const interfaceMode = useUiStore((s) => s.interfaceMode);
+  const isSimple = interfaceMode === 'simple';
 
   const isEdit = Boolean(tx);
   const activeLedger = ledgers.find((l) => l.id === activeLedgerId);
@@ -596,7 +598,7 @@ export function TransactionEditorPane({
               <span>{t.tx.printReceipt}</span>
             </Button>
           )}
-          {!isEdit && templates.length > 0 && (
+          {!isSimple && !isEdit && templates.length > 0 && (
             <Select onValueChange={handleApplyTemplate}>
               <SelectTrigger className="h-7 w-[124px] text-xs">
                 <SelectValue placeholder={t.tx.applyTemplate} />
@@ -618,7 +620,7 @@ export function TransactionEditorPane({
 
       {/* Scrollable Body */}
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        {/* 5 Transaction Types */}
+        {/* Transaction Types (Simple Mode shows only Expense | Income for 5-second recording) */}
         <SegmentedControl
           value={type}
           onChange={(next) => {
@@ -643,7 +645,10 @@ export function TransactionEditorPane({
           layoutId="tx-type-seg"
           size="sm"
           className="w-full"
-          options={TX_TYPES.map((item) => ({ value: item, label: t.tx.types[item] }))}
+          options={(isSimple && (!isEdit || type === 'expense' || type === 'income')
+            ? (['expense', 'income'] as TransactionType[])
+            : TX_TYPES
+          ).map((item) => ({ value: item, label: t.tx.types[item] }))}
         />
 
         {/* Amount + Date row */}
@@ -712,7 +717,7 @@ export function TransactionEditorPane({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div className={cn('grid gap-3', isSimple ? 'grid-cols-1' : 'grid-cols-2')}>
             <div className="space-y-1">
               <label className="text-xs font-medium text-gray-11">{t.tx.category}</label>
               <Select value={categoryId} onValueChange={setCategoryId}>
@@ -728,26 +733,28 @@ export function TransactionEditorPane({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-gray-11">{t.tx.account}</label>
-              <Select value={accountId} onValueChange={setAccountId}>
-                <SelectTrigger data-testid="tx-account-select">
-                  <SelectValue placeholder={t.tx.account} />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((acc) => (
-                    <SelectItem key={acc.id} value={acc.id}>
-                      {acc.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {!isSimple && (
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-gray-11">{t.tx.account}</label>
+                <Select value={accountId} onValueChange={setAccountId}>
+                  <SelectTrigger data-testid="tx-account-select">
+                    <SelectValue placeholder={t.tx.account} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accounts.map((acc) => (
+                      <SelectItem key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
         )}
 
         {/* Refund link to original tx */}
-        {type === 'refund' && (
+        {!isSimple && type === 'refund' && (
           <div className="space-y-1">
             <label className="text-xs font-medium text-gray-11">{t.tx.relatedTx}</label>
             <Select
@@ -770,7 +777,7 @@ export function TransactionEditorPane({
         )}
 
         {/* Reimbursement status */}
-        {(type === 'reimbursement' || type === 'expense') && (
+        {!isSimple && (type === 'reimbursement' || type === 'expense') && (
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-gray-11">{t.tx.batchReimbursement}</span>
             <SegmentedControl
@@ -799,7 +806,7 @@ export function TransactionEditorPane({
         </div>
 
         {/* Tags */}
-        {tags.length > 0 && (
+        {!isSimple && tags.length > 0 && (
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-gray-11">{t.tx.tags}</label>
             <div className="flex flex-wrap gap-1.5">
@@ -830,6 +837,7 @@ export function TransactionEditorPane({
         )}
 
         {/* Attachment */}
+        {!isSimple && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-medium text-gray-11">{t.tx.attachment}</label>
@@ -873,6 +881,7 @@ export function TransactionEditorPane({
             </div>
           )}
         </div>
+        )}
 
         {/* AA SPLIT PANEL (auto-enabled for >=2 member / collaborative ledgers!) */}
         {supportsSplit && members.length > 0 && (
@@ -1208,7 +1217,7 @@ export function TransactionEditorPane({
         )}
 
         {/* Create-mode optional save as template / recurring */}
-        {!isEdit && (
+        {!isSimple && !isEdit && (
           <div className="space-y-2 border-t border-gray-6 pt-3">
             <label className="flex cursor-pointer items-center gap-2 text-xs text-gray-11">
               <Checkbox

@@ -50,6 +50,7 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { LanguageMenu } from '../components/PreferenceMenus';
+import { SettingsAiSection } from '../components/SettingsAiSection';
 import { SettingsGuideSection } from '../components/SettingsGuideSection';
 import { DatePicker } from '../components/ui/date-picker';
 import { PanelRowsSkeleton } from '../components/ui/skeleton';
@@ -104,6 +105,8 @@ export function SettingsView() {
 
   const settingsSubPage = useUiStore((s) => s.domainSubPages.settings);
   const navigate = useUiStore((s) => s.navigate);
+  const interfaceMode = useUiStore((s) => s.interfaceMode);
+  const setInterfaceMode = useUiStore((s) => s.setInterfaceMode);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
   const autoExpandAAInMultiMember = useUiStore((s) => s.autoExpandAAInMultiMember);
@@ -288,6 +291,7 @@ export function SettingsView() {
     { id: 'templates', label: t.nav.subPages.templates },
     { id: 'export', label: t.nav.subPages.export },
     { id: 'preferences', label: t.nav.subPages.preferences },
+    { id: 'ai', label: t.nav.subPages.ai },
     { id: 'guide', label: t.nav.subPages.guide },
   ];
 
@@ -295,6 +299,7 @@ export function SettingsView() {
     loadingLedger &&
     settingsSubPage !== 'export' &&
     settingsSubPage !== 'preferences' &&
+    settingsSubPage !== 'ai' &&
     settingsSubPage !== 'guide';
 
   return (
@@ -746,6 +751,19 @@ export function SettingsView() {
           </PanelHeader>
           <PanelBody className="divide-y divide-gray-6 p-0">
             <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5">
+              <span className="text-base font-medium text-gray-12">{t.interfaceMode.title}</span>
+              <SegmentedControl
+                value={interfaceMode}
+                onChange={setInterfaceMode}
+                layoutId="settings-interface-mode-seg"
+                options={[
+                  { value: 'full', label: t.interfaceMode.full },
+                  { value: 'simple', label: t.interfaceMode.simple },
+                ]}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5">
               <span className="text-base font-medium text-gray-12">{t.settings.theme}</span>
               <SegmentedControl
                 value={theme}
@@ -781,6 +799,9 @@ export function SettingsView() {
           </PanelBody>
         </Panel>
       )}
+
+      {/* AI Integration */}
+      {settingsSubPage === 'ai' && <SettingsAiSection />}
 
       {/* User Guide */}
       {settingsSubPage === 'guide' && <SettingsGuideSection />}

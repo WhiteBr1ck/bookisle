@@ -210,6 +210,7 @@ export type DuotoneIconName =
   | 'tags'
   | 'recurring'
   | 'preferences'
+  | 'ai'
   | 'guide';
 
 /**
@@ -438,6 +439,29 @@ export function DuotoneIcon({
             fillOpacity="0.08"
             stroke="currentColor"
             strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        </>
+      )}
+
+      {name === 'ai' && (
+        <>
+          <rect
+            x="2.8"
+            y="3.8"
+            width="14.4"
+            height="12.4"
+            rx="2.4"
+            fill="currentColor"
+            fillOpacity="0.12"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M6.2 8.2L8.4 10L6.2 11.8M10.4 11.8H13.8"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
             strokeLinejoin="round"
           />
         </>
